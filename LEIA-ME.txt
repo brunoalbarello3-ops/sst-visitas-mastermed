@@ -1,0 +1,21 @@
+SST VISITAS PRO+ — PACOTE PARA INSTALAÇÃO NO CELULAR
+
+CONTEÚDO
+- index.html: aplicativo atualizado
+- manifest.webmanifest: identificação e configuração de instalação
+- sw.js: cache do aplicativo para abertura offline após o primeiro acesso
+- icons/: ícones do aplicativo
+
+PUBLICAÇÃO
+1. Extraia todos os arquivos mantendo a estrutura das pastas.
+2. Publique o CONTEÚDO desta pasta no mesmo local do site (ex.: repositório GitHub Pages).
+3. Não renomeie index.html, manifest.webmanifest ou sw.js.
+4. Acesse o endereço publicado em HTTPS pelo celular.
+5. Android/Chrome: toque em “Instalar app” quando aparecer; ou menu ⋮ > Instalar aplicativo / Adicionar à tela inicial.
+6. iPhone: abra o endereço no Safari > Compartilhar > Adicionar à Tela de Início.
+
+IMPORTANTE SOBRE OS DADOS
+O modo instalado continua usando o armazenamento local do navegador/dispositivo. A instalação não sincroniza automaticamente os dados entre celulares ou computadores. Não limpe os dados do navegador. O cache offline guarda os arquivos do aplicativo, não substitui backup dos registros.
+
+PARA ATUALIZAR
+Substitua os arquivos do site pelos arquivos deste pacote. O service worker atualizará o cache quando houver nova versão.
