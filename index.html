@@ -479,7 +479,9 @@ showUserPicker();
     const btn=document.getElementById('installAppButton');
     if(btn && !isStandalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) btn.classList.add('ready');
     if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+      navigator.serviceWorker.register('./sw.js').catch(error=>{
+        console.error('Falha ao registrar o Service Worker do SST VISITAS:', error);
+      });
     }
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
