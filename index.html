@@ -130,16 +130,25 @@ function normalizeCompanyHeader(value){
 function companyHeaderKey(value){
  const key=normalizeCompanyHeader(value);
  const aliases={
-  name:['razao social','razao social nome da empresa','nome da empresa','nome','empresa','razao social'],
+  name:['nome razao social','razao social','razao social nome da empresa','nome da empresa','nome','empresa','fantasia apelido'],
   cnpj:['cnpj','cadastro nacional da pessoa juridica'],
-  sector:['ramo de atividade','ramo','setor','atividade','segmento'],
+  cpf:['cpf','cadastro de pessoa fisica'],
+  sector:['atividade principal','ramo de atividade','ramo','setor','atividade','segmento','cnae'],
   city:['cidade uf','cidade','municipio uf','municipio','localidade'],
+  state:['estado','uf'],
   contact:['contato na empresa','contato','responsavel','responsavel na empresa'],
-  phone:['telefone whatsapp','telefone','whatsapp','celular'],
+  phone:['fone comercial','fone celular','telefone whatsapp','telefone','whatsapp','celular'],
   email:['email','e mail','correio eletronico'],
+  cep:['cep'],
+  address:['logradouro','endereco','endereco completo'],
+  number:['numero'],
+  neighborhood:['bairro'],
+  risk:['grau de risco'],
+  nature:['natureza juridica'],
+  rhCode:['codigo rh'],
   frequency:['periodicidade de visitas','periodicidade','frequencia'],
   status:['situacao','situacao da empresa','status'],
-  notes:['servicos observacoes','servicos','observacoes','observacao','anotacoes']
+  notes:['informacoes adicionais para o atendimento','informacoes adicionais','servicos observacoes','servicos','observacoes','observacao','anotacoes']
  };
  return Object.keys(aliases).find(field=>aliases[field].includes(key))||'';
 }
@@ -155,10 +164,25 @@ function normalizeCompanyFrequency(value){
  const allowed=['Mensal','Bimestral','Trimestral','Semestral','Anual','Conforme necessidade'];
  return allowed.find(x=>normalizeCompanyHeader(x)===(key||''))||'Conforme necessidade';
 }
+function cleanImportedEmail(value){
+ const text=String(value||'');
+ const match=text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+ return match?match[0]:text.split(/[([]/)[0].trim();
+}
+function cleanImportedPhone(...values){
+ for(const value of values){
+  const text=String(value||'').split('[')[0].replace(/[()[\]]/g,' ').replace(/\s+/g,' ').trim();
+  if(text)return text;
+ }
+ return '';
+}
+function cleanImportedName(value){
+ return String(value||'').replace(/\s+/g,' ').trim();
+}
 function downloadCompanyTemplate(){
  const rows=[
-  ['Nome da empresa','CNPJ','Ramo de atividade','Cidade / UF','Contato','Telefone / WhatsApp','E-mail','Periodicidade','Situação','Serviços / observações'],
-  ['Exemplo Segurança Ltda','12.345.678/0001-90','Metalúrgica','Palmitinho/RS','João Silva','(55) 99999-9999','contato@empresa.com','Mensal','Ativa','Inspeções e acompanhamento']
+  ['index','Empresa','Código RH','Nome/Razão Social','Fantasia/Apelido','Natureza Jurídica','CNPJ','CPF','Tipo Específico','Valor Tipo Específico','IE','IM','CNAE','Atividade Principal','CNAE Secundário','Atividade Secundária','Grau de Risco','Fone-Comercial','Fone-Celular','Email','CEP','Logradouro','Número','Bairro','Cidade','Estado','Região','Informações Adicionais','Informações Adicionais para o Atendimento','Empresa Matriz','Grupo','Situação','Regime','Prestador NFS-e','Retenção de ISS pelo cliente','Prestação na cidade do cliente','CSLL','COFINS','PIS','INSS','IRRF','ISS Retido','Validade Procuração Eletrônica','Convocação de Exames'],
+  ['0','5','','EXEMPLO LTDA','EXEMPLO','206-2','12.345.678/0001-90','','','','','','4744-0/06','Comércio varejista de materiais de construção','','','3','(55) 99999-9999','','contato@empresa.com','98430-000','Rua Exemplo','100','Centro','Palmitinho','RS','2','','','','','Ativa','Geral','','Não','Não','','','','','','','Sim','','Sim']
  ];
  const table=rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(value).replace(/&#39;/g,'&apos;')+'</td>').join('')+'</tr>').join('');
  const html='<!doctype html><html><meta charset="utf-8"><body><table>'+table+'</table></body></html>';
@@ -231,7 +255,10 @@ async function readZipEntries(buffer){
 async function parseXlsxRows(buffer){
  const entries=await readZipEntries(buffer);
  const decoder=new TextDecoder();
- const parseXml=(name)=>new DOMParser().parseFromString(decoder.decode(entries[name]),'application/xml');
+ const parseXml=(name)=>{
+  if(!entries[name])return null;
+  return new DOMParser().parseFromString(decoder.decode(entries[name]),'application/xml');
+ };
  const sharedStringsDoc=parseXml('xl/sharedStrings.xml');
  const sharedStrings=sharedStringsDoc?Array.from(sharedStringsDoc.getElementsByTagName('si')).map(si=>Array.from(si.getElementsByTagName('t')).map(t=>t.textContent).join('')):[];
  const workbookDoc=parseXml('xl/workbook.xml');
@@ -303,27 +330,57 @@ async function importCompaniesFile(file){
     const field=companyHeaderKey(header);
     if(field)company[field]=String(value??'').trim();
    });
+   const legalName=cleanImportedName(row['Nome/Razão Social']||row['Nome/Razao Social']||row['Razão Social']||row['Nome da empresa']||row['Empresa']);
+   const fantasyName=cleanImportedName(row['Fantasia/Apelido']||row['Fantasia']||row['Apelido']);
+   company.name=legalName||fantasyName||cleanImportedName(company.name);
+   company.cnpj=String(row['CNPJ']||company.cnpj||'').trim();
+   company.cpf=String(row['CPF']||company.cpf||'').trim();
+   company.sector=String(row['Atividade Principal']||row['Atividade']||company.sector||'').trim();
+   company.city=String(row['Cidade']||company.city||'').trim();
+   company.state=String(row['Estado']||row['UF']||company.state||'').trim();
+   company.cep=String(row['CEP']||company.cep||'').trim();
+   company.address=String(row['Logradouro']||company.address||'').trim();
+   company.number=String(row['Número']||row['Numero']||company.number||'').trim();
+   company.neighborhood=String(row['Bairro']||company.neighborhood||'').trim();
+   company.phone=String(row['Fone-Comercial']||row['Fone-Celular']||company.phone||'').trim();
+   company.email=String(row['Email']||row['E-mail']||company.email||'').trim();
+   company.risk=String(row['Grau de Risco']||company.risk||'').trim();
+   company.nature=String(row['Natureza Jurídica']||row['Natureza Juridica']||company.nature||'').trim();
+   company.rhCode=String(row['Empresa']||row['Código RH']||row['Codigo RH']||company.rhCode||'').trim();
+   company.status=String(row['Situação']||row['Situacao']||company.status||'').trim();
    return {line:index+2,company};
   }).filter(row=>row.company.name);
   if(!normalized.length){toast('Não encontrei uma coluna de nome. Use “Nome da empresa” ou “Empresa”.');return;}
   const existingNames=new Set(db.companies.map(c=>normalizeCompanyHeader(c.name)));
   const existingCnpjs=new Set(db.companies.map(c=>normalizeCompanyHeader(c.cnpj).replace(/[^0-9]/g,'')));
+  const existingCpfs=new Set(db.companies.map(c=>normalizeCompanyHeader(c.cpf).replace(/[^0-9]/g,'')).filter(Boolean));
   const prepared=normalized.map(row=>{
    const c=row.company;
    const cnpj=(c.cnpj||'').replace(/\s+/g,' ').trim();
    const cnpjDigits=cnpj.replace(/[^0-9]/g,'');
-   const duplicate=existingNames.has(normalizeCompanyHeader(c.name))||(cnpjDigits&&existingCnpjs.has(cnpjDigits));
+   const cpf=(c.cpf||'').replace(/\s+/g,' ').trim();
+   const cpfDigits=cpf.replace(/[^0-9]/g,'');
+   const duplicate=existingNames.has(normalizeCompanyHeader(c.name))||(cnpjDigits&&existingCnpjs.has(cnpjDigits))||(cpfDigits&&existingCpfs.has(cpfDigits));
    return {
     line:row.line,
     name:c.name,
     cnpj,
+    cpf,
     sector:c.sector||'',
     city:c.city||'',
+    state:c.state||'',
+    cep:c.cep||'',
+    address:c.address||'',
+    number:c.number||'',
+    neighborhood:c.neighborhood||'',
     contact:c.contact||'',
-    phone:c.phone||'',
-    email:c.email||'',
+    phone:cleanImportedPhone(c.phone),
+    email:cleanImportedEmail(c.email),
     frequency:normalizeCompanyFrequency(c.frequency),
     status:normalizeCompanyStatus(c.status),
+    risk:c.risk||'',
+    nature:c.nature||'',
+    rhCode:c.rhCode||'',
     notes:c.notes||'',
     duplicate
    };
@@ -337,8 +394,10 @@ async function importCompaniesFile(file){
    ()=>{
     if(!toImport.length){document.getElementById('modalroot').innerHTML='';return;}
     toImport.forEach(x=>db.companies.push({
-     id:id(),name:x.name,cnpj:x.cnpj,sector:x.sector,city:x.city,contact:x.contact,
-     phone:x.phone,email:x.email,frequency:x.frequency,status:x.status,notes:x.notes
+     id:id(),name:x.name,cnpj:x.cnpj,cpf:x.cpf,sector:x.sector,city:x.city,state:x.state,
+     cep:x.cep,address:x.address,number:x.number,neighborhood:x.neighborhood,contact:x.contact,
+     phone:x.phone,email:x.email,frequency:x.frequency,status:x.status,risk:x.risk,nature:x.nature,
+     rhCode:x.rhCode,notes:x.notes
     }));
     save();document.getElementById('modalroot').innerHTML='';render();
     toast(`${toImport.length} empresa(s) importada(s) com sucesso.`);
@@ -354,7 +413,7 @@ function companyForm(c={}){openModal(c.id?'Editar empresa':'Cadastrar empresa',`
 <div class="field"><label>Cidade / UF</label><input id="cCity" value="${esc(c.city||'')}"></div><div class="field"><label>Contato na empresa</label><input id="cContact" value="${esc(c.contact||'')}"></div>
 <div class="field"><label>Telefone / WhatsApp</label><input id="cPhone" value="${esc(c.phone||'')}"></div><div class="field"><label>E-mail</label><input id="cEmail" value="${esc(c.email||'')}"></div>
 <div class="field"><label>Periodicidade de visitas</label><select id="cFreq">${['Mensal','Bimestral','Trimestral','Semestral','Anual','Conforme necessidade'].map(x=>`<option ${c.frequency===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Situação</label><select id="cStatus">${['Ativa','Inativa','Prospecção'].map(x=>`<option ${c.status===x?'selected':''}>${x}</option>`).join('')}</select></div>
-<div class="field span2"><label>Serviços / observações</label><textarea id="cNotes">${esc(c.notes||'')}</textarea></div></div>`,c.id?'Salvar alterações':'Cadastrar',()=>{let name=val('cName');if(!name){toast('Informe o nome da empresa.');return}let obj={id:c.id||id(),name,cnpj:val('cCnpj'),sector:val('cSector'),city:val('cCity'),contact:val('cContact'),phone:val('cPhone'),email:val('cEmail'),frequency:val('cFreq'),status:val('cStatus'),notes:val('cNotes')};if(c.id)db.companies=db.companies.map(x=>x.id===c.id?obj:x);else db.companies.push(obj);save();document.getElementById('modalroot').innerHTML='';render();toast('Empresa salva com sucesso.');});}
+<div class="field span2"><label>Serviços / observações</label><textarea id="cNotes">${esc(c.notes||'')}</textarea></div></div>`,c.id?'Salvar alterações':'Cadastrar',()=>{let name=val('cName');if(!name){toast('Informe o nome da empresa.');return}let obj={...c,id:c.id||id(),name,cnpj:val('cCnpj'),sector:val('cSector'),city:val('cCity'),contact:val('cContact'),phone:val('cPhone'),email:val('cEmail'),frequency:val('cFreq'),status:val('cStatus'),notes:val('cNotes')};if(c.id)db.companies=db.companies.map(x=>x.id===c.id?obj:x);else db.companies.push(obj);save();document.getElementById('modalroot').innerHTML='';render();toast('Empresa salva com sucesso.');});}
 function visitForm(v={}){if(!db.companies.length){toast('Cadastre uma empresa antes de agendar a visita.');return}openModal(v.id?'Editar visita':'Agendar visita',`<div class="formgrid">
 <div class="field span2"><label>Empresa *</label><select id="vCompany">${companyOptions(v.companyId)}</select></div>
 <div class="field"><label>Data *</label><input type="date" id="vDate" value="${v.date||today()}"></div><div class="field"><label>Horário</label><input type="time" id="vTime" value="${v.time||''}"></div>
