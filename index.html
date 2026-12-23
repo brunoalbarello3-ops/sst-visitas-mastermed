@@ -113,9 +113,14 @@ async function cloudAuth(path,body,auth=false){
 }
 async function cloudRefresh(){
  if(!cloudSession?.refresh_token)throw new Error('Sessão encerrada. Entre novamente.');
- const result=await cloudAuth('token?grant_type=refresh_token',{refresh_token:cloudSession.refresh_token});
- storeCloudSession({...result,expires_at:Math.floor(Date.now()/1000)+(result.expires_in||3600)});
- return cloudSession;
+ try{
+  const result=await cloudAuth('token?grant_type=refresh_token',{refresh_token:cloudSession.refresh_token});
+  storeCloudSession({...result,expires_at:Math.floor(Date.now()/1000)+(result.expires_in||3600)});
+  return cloudSession;
+ }catch(error){
+  storeCloudSession(null);
+  throw new Error('Sessão expirada. Entre novamente.');
+ }
 }
 async function cloudEnsureSession(){
  if(!cloudSession?.access_token)throw new Error('Entre no aplicativo para sincronizar.');
@@ -186,7 +191,10 @@ function setCloudStatus(text,state='saved'){
 function reportCloudError(error){
  const detail=String(error?.message||error||'Falha desconhecida');
  const status=detail.match(/HTTP\s+(\d{3})/);
- setCloudStatus(status?'Erro Supabase '+status[1]:'Falha de rede na nuvem','error');
+ const statusText=status&&status[1]==='403'
+  ?'Supabase 403: acesso negado'
+  :status?'Erro Supabase '+status[1]:'Falha de rede na nuvem';
+ setCloudStatus(statusText,'error');
  const el=document.getElementById('saveIndicator');
  if(el)el.title=detail;
 }
