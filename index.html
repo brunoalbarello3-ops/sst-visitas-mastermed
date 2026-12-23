@@ -86,7 +86,7 @@ function updateSaveIndicator(state='saved',detail=''){
  else{label.textContent='Falha ao salvar';el.title='O navegador não conseguiu gravar os dados. Exporte um backup e reduza o tamanho das fotos.';}
 }
 function save(){updateSaveIndicator('saving');try{localStorage.setItem(KEY,JSON.stringify(db));const stamp=new Date().toISOString();localStorage.setItem(KEY+'_last_saved',stamp);updateSaveIndicator('saved',new Date(stamp).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));cloudPush();return true}catch(e){console.error(e);updateSaveIndicator('error');toast('Não foi possível salvar: armazenamento do navegador cheio. Exporte um backup e reduza o tamanho das fotos.');return false}}
-function cloudHeaders(){return {apikey:CLOUD_KEY,Authorization:'Bearer '+CLOUD_KEY,'Content-Type':'application/json'}}
+function cloudHeaders(){return {apikey:CLOUD_KEY,'Content-Type':'application/json'}}
 function setCloudStatus(text,state='saved'){
  const el=document.getElementById('saveIndicator'),label=document.getElementById('saveIndicatorText');
  if(!el||!label)return;
