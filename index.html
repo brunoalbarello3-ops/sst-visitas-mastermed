@@ -111,7 +111,7 @@ return `${head('Painel de controle','Acompanhe sua rotina de visitas, inspeçõe
 <section class="panel"><div class="panelhead"><h3>Atalhos de acompanhamento</h3></div><div class="list"><div class="item"><div><div class="itemtitle">Irregularidades em aberto</div><div class="itemmeta">Registros que ainda precisam de tratativa</div></div><strong>${open}</strong></div><div class="item"><div><div class="itemtitle">Ações vencidas</div><div class="itemmeta">Prazo anterior à data de hoje</div></div><strong style="color:${late?'var(--red)':'var(--green)'}">${late}</strong></div><div class="item"><div><div class="itemtitle">Visitas realizadas</div><div class="itemmeta">Total no histórico</div></div><strong>${done}</strong></div></div><div style="margin-top:16px"><button class="btn" data-goto="findings">Ver irregularidades</button> <button class="btn" data-goto="actions">Plano de ação</button></div></section></div>
 <section class="panel" style="margin-top:15px"><div class="panelhead"><h3>Últimas visitas realizadas</h3><button class="rowbtn" data-goto="reports">Gerar relatório →</button></div>${recent.length?`<div class="list">${recent.map(v=>`<div class="item"><div><div class="itemtitle">${esc(companyName(v.companyId))}</div><div class="itemmeta">${fmt(v.date)} • ${esc(v.type||'Visita técnica')}</div></div>${statusPill(v.status)}</div>`).join('')}</div>`:'<div class="empty">As visitas concluídas aparecerão aqui.</div>'}</section>
 <div class="footerhint">Dica: registre cada desvio durante a visita e transforme-o em ação com responsável e prazo para facilitar o acompanhamento.</div>`}
-function companies(){return `${head('Empresas','Cadastre e consulte as empresas atendidas.',`<button class="btn primary" data-action="new-company">＋ Cadastrar empresa</button>`)}<div class="toolbar"><input class="search" id="companySearch" placeholder="Buscar por empresa, CNPJ, cidade ou ramo..."><select id="companyFilter"><option value="">Todas as situações</option><option>Ativa</option><option>Inativa</option><option>Prospecção</option></select></div><div id="companyTable">${companyTable()}</div>`}
+function companies(){return `${head('Empresas','Cadastre e consulte as empresas atendidas.',`<button class="btn" id="downloadCompanyTemplate">⬇ Modelo Excel</button><button class="btn" id="importCompaniesButton">📥 Importar Excel</button><input type="file" id="importCompaniesFile" accept=".xlsx,.xls,.csv" hidden><button class="btn primary" data-action="new-company">＋ Cadastrar empresa</button>`)}<div class="toolbar"><input class="search" id="companySearch" placeholder="Buscar por empresa, CNPJ, cidade ou ramo..."><select id="companyFilter"><option value="">Todas as situações</option><option>Ativa</option><option>Inativa</option><option>Prospecção</option></select></div><div id="companyTable">${companyTable()}</div>`}
 function companyTable(){let q=(document.getElementById('companySearch')?.value||'').toLowerCase(),f=document.getElementById('companyFilter')?.value||'';let rows=db.companies.filter(c=>(!f||c.status===f)&&[c.name,c.cnpj,c.city,c.sector].join(' ').toLowerCase().includes(q));return rows.length?`<div class="tablewrap"><table class="table"><thead><tr><th>Empresa</th><th>Ramo / cidade</th><th>Contato</th><th>Periodicidade</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${rows.map(c=>`<tr><td><strong>${esc(c.name)}</strong><div class="itemmeta">${esc(c.cnpj||'CNPJ não informado')}</div></td><td>${esc(c.sector||'—')}<div class="itemmeta">${esc(c.city||'')}</div></td><td>${esc(c.contact||'—')}<div class="itemmeta">${esc(c.phone||'')}</div></td><td>${esc(c.frequency||'—')}</td><td>${statusPill(c.status)}</td><td><button class="rowbtn" data-edit-company="${c.id}">Editar</button><button class="rowbtn" data-company-history="${c.id}">Histórico</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhuma empresa encontrada. Cadastre sua primeira empresa.</div>'}
 function visits(){return `${head('Agenda de visitas','Organize compromissos, objetivos e retornos.',`<button class="btn primary" data-action="new-visit">＋ Agendar visita</button>`)}<div class="toolbar"><input class="search" id="visitSearch" placeholder="Buscar empresa ou responsável..."><select id="visitStatus"><option value="">Todos os status</option><option>Agendada</option><option>Realizada</option><option>Reagendada</option><option>Cancelada</option></select></div><div id="visitTable">${visitTable()}</div>`}
 function visitTable(){let q=(document.getElementById('visitSearch')?.value||'').toLowerCase(),s=document.getElementById('visitStatus')?.value||'';let rows=db.visits.filter(v=>(!s||v.status===s)&&[companyName(v.companyId),v.responsible,v.type].join(' ').toLowerCase().includes(q)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));return rows.length?`<div class="tablewrap"><table class="table"><thead><tr><th>Data / hora</th><th>Empresa</th><th>Tipo / objetivo</th><th>Responsável</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows.map(v=>`<tr><td><strong>${fmt(v.date)}</strong><div class="itemmeta">${esc(v.time||'')}</div></td><td>${esc(companyName(v.companyId))}</td><td>${esc(v.type||'Visita técnica')}<div class="itemmeta">${esc(v.objective||'')}</div></td><td>${esc(v.responsible||'—')}</td><td>${statusPill(v.status)}</td><td><button class="rowbtn" data-edit-visit="${v.id}">Editar</button><button class="rowbtn" data-visit-report="${v.id}">Relatório</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhuma visita cadastrada.</div>'}
@@ -124,6 +124,230 @@ function settings(){let s=db.settings;return `${head('Configurações','Configur
 function companyOptions(sel=''){return `<option value="">Selecione a empresa...</option>${db.companies.map(c=>`<option value="${c.id}" ${sel===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}`}
 function openModal(title,body,saveLabel='Salvar',onSave=null){let root=document.getElementById('modalroot');root.innerHTML=`<div class="modalback" id="modalback"><div class="modal"><div class="modalhead"><h2>${title}</h2><button class="close" data-close>×</button></div><div class="modalbody">${body}</div><div class="modalfoot"><button class="btn" data-close>Cancelar</button><button class="btn primary" id="modalSave">${saveLabel}</button></div></div></div>`;root.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>root.innerHTML='');root.querySelector('#modalback').onclick=e=>{if(e.target.id==='modalback')root.innerHTML=''};root.querySelector('#modalSave').onclick=onSave||(()=>{});}
 function val(id){return document.getElementById(id)?.value?.trim()||''}
+function normalizeCompanyHeader(value){
+ return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+function companyHeaderKey(value){
+ const key=normalizeCompanyHeader(value);
+ const aliases={
+  name:['razao social','razao social nome da empresa','nome da empresa','nome','empresa','razao social'],
+  cnpj:['cnpj','cadastro nacional da pessoa juridica'],
+  sector:['ramo de atividade','ramo','setor','atividade','segmento'],
+  city:['cidade uf','cidade','municipio uf','municipio','localidade'],
+  contact:['contato na empresa','contato','responsavel','responsavel na empresa'],
+  phone:['telefone whatsapp','telefone','whatsapp','celular'],
+  email:['email','e mail','correio eletronico'],
+  frequency:['periodicidade de visitas','periodicidade','frequencia'],
+  status:['situacao','situacao da empresa','status'],
+  notes:['servicos observacoes','servicos','observacoes','observacao','anotacoes']
+ };
+ return Object.keys(aliases).find(field=>aliases[field].includes(key))||'';
+}
+function normalizeCompanyStatus(value){
+ const key=normalizeCompanyHeader(value);
+ if(['ativa','ativo','a'].includes(key))return 'Ativa';
+ if(['inativa','inativo','i'].includes(key))return 'Inativa';
+ if(['prospeccao','prospect','potencial','prospeccao'].includes(key))return 'Prospecção';
+ return 'Ativa';
+}
+function normalizeCompanyFrequency(value){
+ const key=normalizeCompanyHeader(value);
+ const allowed=['Mensal','Bimestral','Trimestral','Semestral','Anual','Conforme necessidade'];
+ return allowed.find(x=>normalizeCompanyHeader(x)===(key||''))||'Conforme necessidade';
+}
+function downloadCompanyTemplate(){
+ const rows=[
+  ['Nome da empresa','CNPJ','Ramo de atividade','Cidade / UF','Contato','Telefone / WhatsApp','E-mail','Periodicidade','Situação','Serviços / observações'],
+  ['Exemplo Segurança Ltda','12.345.678/0001-90','Metalúrgica','Palmitinho/RS','João Silva','(55) 99999-9999','contato@empresa.com','Mensal','Ativa','Inspeções e acompanhamento']
+ ];
+ const table=rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(value).replace(/&#39;/g,'&apos;')+'</td>').join('')+'</tr>').join('');
+ const html='<!doctype html><html><meta charset="utf-8"><body><table>'+table+'</table></body></html>';
+ const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'});
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='modelo_importacao_empresas.xls';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function parseCsvRows(text){
+ const rows=[],delimiter=text.includes(';')&&!text.includes(',')?';':',';
+ let row=[],field='',quoted=false;
+ for(let i=0;i<text.length;i++){
+  const char=text[i];
+  if(char=='"'){
+   if(quoted&&text[i+1]=='"'){field+='"';i++;}else quoted=!quoted;
+  }else if(char===delimiter&&!quoted){row.push(field.trim());field='';}
+  else if((char=='\n'||char=='\r')&&!quoted){
+   if(char=='\r'&&text[i+1]=='\n')i++;
+   row.push(field.trim());if(row.some(value=>value!==''))rows.push(row);row=[];field='';
+  }else field+=char;
+ }
+ row.push(field.trim());if(row.some(value=>value!==''))rows.push(row);
+ if(!rows.length)return [];
+ const headers=rows.shift();
+ return rows.map(values=>Object.fromEntries(headers.map((header,index)=>[header,values[index]||''])));
+}
+function parseHtmlTableRows(text){
+ const doc=new DOMParser().parseFromString(text,'text/html');
+ const table=doc.querySelector('table');
+ if(!table)return [];
+ const htmlRows=Array.from(table.querySelectorAll('tr'));
+ if(!htmlRows.length)return [];
+ const headers=Array.from(htmlRows.shift().querySelectorAll('th,td')).map(cell=>cell.textContent.trim());
+ return htmlRows.map(tr=>{
+  const values=Array.from(tr.querySelectorAll('td,th')).map(cell=>cell.textContent.trim());
+  return Object.fromEntries(headers.map((header,index)=>[header,values[index]||'']));
+ }).filter(row=>Object.values(row).some(value=>String(value).trim()));
+}
+function columnIndex(cellRef){
+ const letters=String(cellRef||'').replace(/[^A-Z]/gi,'').toUpperCase();
+ let index=0;
+ for(const char of letters)index=index*26+(char.charCodeAt(0)-64);
+ return index-1;
+}
+async function readZipEntries(buffer){
+ const view=new DataView(buffer),entries={};let offset=0;
+ const decoder=new TextDecoder();
+ while(offset+30<=view.byteLength){
+  if(view.getUint32(offset,true)!==0x04034b50)break;
+  const method=view.getUint16(offset+8,true);
+  const nameLength=view.getUint16(offset+26,true),extraLength=view.getUint16(offset+28,true);
+  const name=decoder.decode(new Uint8Array(buffer,offset+30,nameLength));
+  const compressedSize=view.getUint32(offset+18,true);
+  const start=offset+30+nameLength+extraLength;
+  const compressed=new Uint8Array(buffer,start,compressedSize);
+  let fileData;
+  if(method===0){
+   fileData=compressed.buffer.slice(compressed.byteOffset,compressed.byteOffset+compressed.byteLength);
+  }else if(method===8){
+   if(typeof DecompressionStream==='undefined')throw new Error('Descompressão ZIP não suportada pelo navegador.');
+   fileData=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  }else{
+   throw new Error('Método de compressão Excel não suportado.');
+  }
+  entries[name]=fileData;
+  offset=start+compressedSize;
+ }
+ return entries;
+}
+async function parseXlsxRows(buffer){
+ const entries=await readZipEntries(buffer);
+ const decoder=new TextDecoder();
+ const parseXml=(name)=>new DOMParser().parseFromString(decoder.decode(entries[name]),'application/xml');
+ const sharedStringsDoc=parseXml('xl/sharedStrings.xml');
+ const sharedStrings=sharedStringsDoc?Array.from(sharedStringsDoc.getElementsByTagName('si')).map(si=>Array.from(si.getElementsByTagName('t')).map(t=>t.textContent).join('')):[];
+ const workbookDoc=parseXml('xl/workbook.xml');
+ const relsDoc=parseXml('xl/_rels/workbook.xml.rels');
+ const relMap={};
+ if(relsDoc){
+  Array.from(relsDoc.getElementsByTagName('Relationship')).forEach(rel=>relMap[rel.getAttribute('Id')]=rel.getAttribute('Target'));
+ }
+ const firstSheet=workbookDoc?.getElementsByTagName('sheet')?.[0];
+ if(!firstSheet)throw new Error('A planilha não possui nenhuma aba.');
+ const rid=firstSheet.getAttribute('r:id')||firstSheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+ let target=relMap[rid];
+ if(!target)throw new Error('Não foi possível localizar a primeira aba.');
+ if(target.startsWith('/'))target=target.slice(1);else if(!target.startsWith('xl/'))target='xl/'+target.replace(/^\/+/,'');
+ const sheetDoc=parseXml(target);
+ if(!sheetDoc)return [];
+ const xmlRows=Array.from(sheetDoc.getElementsByTagName('row'));
+ if(!xmlRows.length)return [];
+ const parsedRows=[];
+ xmlRows.forEach(row=>{
+  const values={};
+  Array.from(row.getElementsByTagName('c')).forEach(cell=>{
+   const index=columnIndex(cell.getAttribute('r'));
+   const type=cell.getAttribute('t');
+   let value='';
+   if(type==='inlineStr'){
+    value=Array.from(cell.getElementsByTagName('t')).map(t=>t.textContent).join('');
+   }else{
+    const valueNode=cell.getElementsByTagName('v')[0];
+    value=valueNode?.textContent||'';
+    if(type==='s'){
+     value=sharedStrings[Number(value)]||'';
+    }else if(type==='b'){
+     value=value==='1'?'TRUE':'FALSE';
+    }
+   }
+   values[index]=value;
+  });
+  parsedRows.push(values);
+ });
+ const headers=parsedRows.shift();
+ if(!headers)return [];
+ const namedHeaders={};
+ Object.entries(headers).forEach(([index,value])=>namedHeaders[index]=value);
+ return parsedRows.map(values=>{
+  const row={};
+  Object.entries(namedHeaders).forEach(([index,header])=>row[header]=values[index]||'');
+  return row;
+ }).filter(row=>Object.values(row).some(value=>String(value).trim()));
+}
+async function importCompaniesFile(file){
+ if(!file)return;
+ try{
+  let rows;
+  const name=file.name.toLowerCase();
+  if(name.endsWith('.csv')||name.endsWith('.txt')){
+   rows=parseCsvRows(await file.text());
+  }else if(name.endsWith('.xls')){
+   const text=await file.text();
+   rows=text.trim().toLowerCase().startsWith('<')?parseHtmlTableRows(text):[];
+   if(!rows.length)throw new Error('Formato XLS antigo não identificado. Abra o arquivo no Excel e salve como XLSX ou CSV.');
+  }else{
+   rows=await parseXlsxRows(await file.arrayBuffer());
+  }
+  if(!rows.length){toast('Nenhuma empresa encontrada na primeira aba.');return;}
+  const normalized=rows.map((row,index)=>{
+   const company={};
+   Object.entries(row).forEach(([header,value])=>{
+    const field=companyHeaderKey(header);
+    if(field)company[field]=String(value??'').trim();
+   });
+   return {line:index+2,company};
+  }).filter(row=>row.company.name);
+  if(!normalized.length){toast('Não encontrei uma coluna de nome. Use “Nome da empresa” ou “Empresa”.');return;}
+  const existingNames=new Set(db.companies.map(c=>normalizeCompanyHeader(c.name)));
+  const existingCnpjs=new Set(db.companies.map(c=>normalizeCompanyHeader(c.cnpj).replace(/[^0-9]/g,'')));
+  const prepared=normalized.map(row=>{
+   const c=row.company;
+   const cnpj=(c.cnpj||'').replace(/\s+/g,' ').trim();
+   const cnpjDigits=cnpj.replace(/[^0-9]/g,'');
+   const duplicate=existingNames.has(normalizeCompanyHeader(c.name))||(cnpjDigits&&existingCnpjs.has(cnpjDigits));
+   return {
+    line:row.line,
+    name:c.name,
+    cnpj,
+    sector:c.sector||'',
+    city:c.city||'',
+    contact:c.contact||'',
+    phone:c.phone||'',
+    email:c.email||'',
+    frequency:normalizeCompanyFrequency(c.frequency),
+    status:normalizeCompanyStatus(c.status),
+    notes:c.notes||'',
+    duplicate
+   };
+  });
+  const toImport=prepared.filter(x=>!x.duplicate);
+  const duplicateCount=prepared.length-toImport.length;
+  openModal(`Prévia da importação — ${prepared.length} linha(s)`,`
+   <div class="notice"><b>${toImport.length}</b> empresa(s) serão cadastradas. <b>${duplicateCount}</b> empresa(s) já existem ou estão duplicadas no arquivo e não serão importadas.</div>
+   <div class="tablewrap"><table class="table"><thead><tr><th>Linha</th><th>Empresa</th><th>CNPJ</th><th>Cidade / UF</th><th>Ramo</th><th>Situação</th></tr></thead><tbody>${prepared.map(x=>`<tr><td>${x.line}</td><td><strong>${esc(x.name)}</strong></td><td>${esc(x.cnpj||'—')}</td><td>${esc(x.city||'—')}</td><td>${esc(x.sector||'—')}</td><td>${x.duplicate?'<span class="pill red">Já existe</span>':`<span class="pill green">${esc(x.status)}</span>`}</td></tr>`).join('')}</tbody></table></div>`,
+   toImport.length?`Importar ${toImport.length} empresa(s)`:'Fechar',
+   ()=>{
+    if(!toImport.length){document.getElementById('modalroot').innerHTML='';return;}
+    toImport.forEach(x=>db.companies.push({
+     id:id(),name:x.name,cnpj:x.cnpj,sector:x.sector,city:x.city,contact:x.contact,
+     phone:x.phone,email:x.email,frequency:x.frequency,status:x.status,notes:x.notes
+    }));
+    save();document.getElementById('modalroot').innerHTML='';render();
+    toast(`${toImport.length} empresa(s) importada(s) com sucesso.`);
+   });
+ }catch(error){
+  console.error(error);
+  toast('Não foi possível ler o arquivo. Confira se é um Excel ou CSV válido.');
+ }
+}
 function companyForm(c={}){openModal(c.id?'Editar empresa':'Cadastrar empresa',`<div class="formgrid">
 <div class="field span2"><label>Razão social / nome da empresa *</label><input id="cName" value="${esc(c.name||'')}" required></div>
 <div class="field"><label>CNPJ</label><input id="cCnpj" value="${esc(c.cnpj||'')}"></div><div class="field"><label>Ramo de atividade</label><input id="cSector" value="${esc(c.sector||'')}" placeholder="Ex.: Metalúrgica, mercado, granja"></div>
@@ -270,6 +494,13 @@ function envView(x){let typeName=({calor:'Calor',ruido:'Ruído',vibracao:'Vibra�
 
 function bindPage(){let root=document.getElementById('content');root.querySelectorAll('[data-env-new]').forEach(b=>b.onclick=()=>envForm(b.dataset.envNew));root.querySelectorAll('[data-env-edit]').forEach(b=>b.onclick=()=>{let x=db.environmental.find(z=>z.id===b.dataset.envEdit);envForm(x.type,x)});root.querySelectorAll('[data-env-view]').forEach(b=>b.onclick=()=>envView(db.environmental.find(z=>z.id===b.dataset.envView)));root.querySelectorAll('[data-env-del]').forEach(b=>b.onclick=()=>{if(confirm('Excluir esta avaliação?')){db.environmental=db.environmental.filter(z=>z.id!==b.dataset.envDel);save();render()}});root.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));root.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>setPage(b.dataset.goto));[['companySearch','companyFilter','companyTable',companyTable],['visitSearch','visitStatus','visitTable',visitTable],['findingSearch','findingStatus','findingTable',findingTable],['actionSearch','actionStatus','actionTable',actionTable]].forEach(([a,b,c,fn])=>{[a,b].forEach(id0=>document.getElementById(id0)?.addEventListener('input',()=>{let t=document.getElementById(c);if(t)t.innerHTML=fn()}))});
 root.querySelectorAll('[data-edit-company]').forEach(b=>b.onclick=()=>companyForm(db.companies.find(x=>x.id===b.dataset.editCompany)));root.querySelectorAll('[data-edit-visit]').forEach(b=>b.onclick=()=>visitForm(db.visits.find(x=>x.id===b.dataset.editVisit)));root.querySelectorAll('[data-edit-finding]').forEach(b=>b.onclick=()=>findingForm(db.findings.find(x=>x.id===b.dataset.editFinding)));root.querySelectorAll('[data-edit-action]').forEach(b=>b.onclick=()=>actionForm(db.actions.find(x=>x.id===b.dataset.editAction)));root.querySelectorAll('[data-action-from-finding]').forEach(b=>b.onclick=()=>actionForm({},b.dataset.actionFromFinding));root.querySelectorAll('[data-visit-report]').forEach(b=>b.onclick=()=>openReport(db.visits.find(x=>x.id===b.dataset.visitReport)));root.querySelectorAll('[data-company-history]').forEach(b=>b.onclick=()=>{let c=db.companies.find(x=>x.id===b.dataset.companyHistory);let vs=db.visits.filter(v=>v.companyId===c.id).length,fs=db.findings.filter(f=>f.companyId===c.id).length;openModal('Histórico — '+esc(c.name),`<div class="notice">Resumo do histórico da empresa.</div><div class="grid stats"><div class="stat"><div class="label">Visitas</div><div class="num">${vs}</div></div><div class="stat"><div class="label">Irregularidades</div><div class="num">${fs}</div></div></div><h3>Últimas visitas</h3>${db.visits.filter(v=>v.companyId===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(v=>`<div class="item"><div>${fmt(v.date)} — ${esc(v.type)}</div>${statusPill(v.status)}</div>`).join('')||'<p class="muted">Sem visitas registradas.</p>'}`, 'Fechar',()=>document.getElementById('modalroot').innerHTML='')});root.querySelector('#restoreFile')?.addEventListener('change',restore);
+root.querySelector('#downloadCompanyTemplate')?.addEventListener('click',downloadCompanyTemplate);
+root.querySelector('#importCompaniesButton')?.addEventListener('click',()=>root.querySelector('#importCompaniesFile')?.click());
+root.querySelector('#importCompaniesFile')?.addEventListener('change',e=>{
+ const file=e.target.files?.[0];
+ if(file)importCompaniesFile(file);
+ e.target.value='';
+});
 }
 function action(a){if(a==='new-company')companyForm();if(a==='new-visit')visitForm();if(a==='new-finding')findingForm();if(a==='new-action')actionForm();if(a==='build-report'){setPage('reports')}if(a==='generate-report'){let v=db.visits.find(x=>x.id===val('reportVisit'));if(!v){toast('Selecione uma visita.');return}openReport(v)}if(a==='monthly-report'){let m=val('reportMonth');if(m){let w=window.open('','_blank');if(w){w.document.open();w.document.write(reportHtml(m,true));w.document.close()}else toast('Permita pop-ups para gerar o relatório.')}}if(a==='save-settings'){db.settings={clinic:val('sClinic'),technician:val('sTech'),registration:val('sReg'),phone:val('sPhone'),city:val('sCity'),footer:val('sFooter')};save();toast('Configurações salvas.')}if(a==='backup'){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a0=document.createElement('a');a0.href=url;a0.download='backup_sst_visitas_'+today()+'.json';a0.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Backup salvo no computador com sucesso.')}if(a==='clear-data'){if(confirm('Tem certeza? Todos os dados deste navegador serão apagados. Exporte um backup antes.')){db=fresh();save();render();toast('Dados apagados.')}}}
 function restore(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d.companies||!d.visits||!d.findings)throw 0;if(confirm('Restaurar este backup? Os dados atuais serão substituídos.')){db={...fresh(),...d};save();render();toast('Backup restaurado.')}}catch(x){toast('Arquivo de backup inválido.')}};r.readAsText(file)}
