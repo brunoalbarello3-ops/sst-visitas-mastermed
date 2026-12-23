@@ -69,10 +69,13 @@
 <div id="modalroot"></div><div id="toastroot"></div>
 <script>
 const KEY='sst_visitas_pro_mastermed_v2';
+const CLOUD_URL='https://zdpzegwyqzalofcyuni.supabase.co';
+const CLOUD_KEY='sb_publishable_MzGkDHMIEG0Rt6DsSmuLIQ_ylWTADDR';
 let db=load();db.environmental=db.environmental||[];let page='dashboard';let currentTab='';let editing=null;let reportPhotos=[];let currentTech='';
+let cloudSyncTimer=null;
 const SST_USERS=['Bruno','Sirlande'];
 function setActiveTech(name){currentTech=name;document.getElementById('activeUserLabel').textContent=name;document.getElementById('userAvatar').textContent=name.split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();document.getElementById('userPicker')?.remove();}
-function showUserPicker(){const old=document.getElementById('userPicker');if(old)old.remove();const el=document.createElement('div');el.id='userPicker';el.className='user-picker';el.innerHTML=`<div class="user-card"><div class="user-brand">MASTERmed</div><div class="user-kicker">SST VISITAS PRO+ 2027</div><h1>Quem está utilizando o sistema?</h1><p>Selecione seu nome para identificar visitas, inspeções e registros técnicos.</p><div class="user-options">${SST_USERS.map(n=>`<button type="button" class="user-option" data-user="${n}"><span class="user-avatar">${n[0]}</span><span><b>${n}</b><small>Entrar no sistema</small></span><strong>›</strong></button>`).join('')}</div><small class="user-note">Esta seleção identifica o responsável pelos novos registros. Não é login com senha nem sincronização entre computadores.</small></div>`;document.body.appendChild(el);el.querySelectorAll('[data-user]').forEach(b=>b.addEventListener('click',()=>setActiveTech(b.dataset.user)));}
+function showUserPicker(){const old=document.getElementById('userPicker');if(old)old.remove();const el=document.createElement('div');el.id='userPicker';el.className='user-picker';el.innerHTML=`<div class="user-card"><div class="user-brand">MASTERmed</div><div class="user-kicker">SST VISITAS PRO+ 2027</div><h1>Quem está utilizando o sistema?</h1><p>Selecione seu nome para identificar visitas, inspeções e registros técnicos.</p><div class="user-options">${SST_USERS.map(n=>`<button type="button" class="user-option" data-user="${n}"><span class="user-avatar">${n[0]}</span><span><b>${n}</b><small>Entrar no sistema</small></span><strong>›</strong></button>`).join('')}</div><small class="user-note">Esta seleção identifica o responsável pelos novos registros. Os dados são sincronizados na nuvem entre dispositivos conectados.</small></div>`;document.body.appendChild(el);el.querySelectorAll('[data-user]').forEach(b=>b.addEventListener('click',()=>setActiveTech(b.dataset.user)));}
 
 function updateSaveIndicator(state='saved',detail=''){
  const el=document.getElementById('saveIndicator'),label=document.getElementById('saveIndicatorText');if(!el||!label)return;
@@ -82,7 +85,57 @@ function updateSaveIndicator(state='saved',detail=''){
  else if(state==='saving'){label.textContent='Salvando…';el.title='Gravando alterações no armazenamento local';}
  else{label.textContent='Falha ao salvar';el.title='O navegador não conseguiu gravar os dados. Exporte um backup e reduza o tamanho das fotos.';}
 }
-function save(){updateSaveIndicator('saving');try{localStorage.setItem(KEY,JSON.stringify(db));const stamp=new Date().toISOString();localStorage.setItem(KEY+'_last_saved',stamp);updateSaveIndicator('saved',new Date(stamp).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));return true}catch(e){console.error(e);updateSaveIndicator('error');toast('Não foi possível salvar: armazenamento do navegador cheio. Exporte um backup e reduza o tamanho das fotos.');return false}}
+function save(){updateSaveIndicator('saving');try{localStorage.setItem(KEY,JSON.stringify(db));const stamp=new Date().toISOString();localStorage.setItem(KEY+'_last_saved',stamp);updateSaveIndicator('saved',new Date(stamp).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));cloudPush();return true}catch(e){console.error(e);updateSaveIndicator('error');toast('Não foi possível salvar: armazenamento do navegador cheio. Exporte um backup e reduza o tamanho das fotos.');return false}}
+function cloudHeaders(){return {apikey:CLOUD_KEY,Authorization:'Bearer '+CLOUD_KEY,'Content-Type':'application/json'}}
+function setCloudStatus(text,state='saved'){
+ const el=document.getElementById('saveIndicator'),label=document.getElementById('saveIndicatorText');
+ if(!el||!label)return;
+ el.classList.toggle('saving',state==='saving');el.classList.toggle('error',state==='error');
+ label.textContent=text;
+ el.title=text;
+}
+async function cloudPush(){
+ if(!CLOUD_URL||!CLOUD_KEY)return;
+ setCloudStatus('Sincronizando na nuvem…','saving');
+ try{
+  const response=await fetch(CLOUD_URL+'/rest/v1/sst_app_state',{
+   method:'POST',
+   headers:{...cloudHeaders(),Prefer:'resolution=merge-duplicates,return=minimal'},
+   body:JSON.stringify({key:'main',data:db,updated_at:new Date().toISOString()})
+  });
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  setCloudStatus('Dados sincronizados na nuvem','saved');
+ }catch(error){
+  console.error(error);
+  setCloudStatus('Erro ao sincronizar; dados locais seguros','error');
+ }
+}
+async function cloudPull(){
+ if(!CLOUD_URL||!CLOUD_KEY)return;
+ setCloudStatus('Verificando a nuvem…','saving');
+ try{
+  const response=await fetch(CLOUD_URL+'/rest/v1/sst_app_state?key=eq.main&select=data',{
+   headers:cloudHeaders()
+  });
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const rows=await response.json();
+  const remote=rows?.[0]?.data;
+  if(remote&&typeof remote==='object'&&Object.keys(remote).length){
+   db=remote;
+   db.environmental=db.environmental||[];
+   db.checklists=db.checklists||[];
+   localStorage.setItem(KEY,JSON.stringify(db));
+   render();
+  }else{
+   await cloudPush();
+   return;
+  }
+  setCloudStatus('Dados carregados da nuvem','saved');
+ }catch(error){
+  console.error(error);
+  setCloudStatus('Nuvem indisponível; usando dados locais','error');
+ }
+}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){return fresh()}}
 function fresh(){return {companies:[],visits:[],findings:[],actions:[],environmental:[],settings:{clinic:'Mastermed – Medicina e Segurança do Trabalho',technician:'',registration:'',phone:'',city:'Palmitinho/RS',footer:'Documento de acompanhamento técnico de visita. As recomendações devem ser avaliadas conforme as condições reais do ambiente e a legislação aplicável.'}}}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
@@ -711,11 +764,14 @@ function checklistPrint(x){if(!x)return;const w=window.open('','_blank');if(!w){
 
 /* Informação transparente sobre armazenamento e compartilhamento */
 const _sst27_settings = settings;
-settings=function(){return _sst27_settings().replace('<div class="footerhint">Modo compartilhado', '<div class="notice" style="margin-top:12px"><b>Salvamento automático local:</b> quando você confirma o cadastro, edição ou registro, o sistema grava os dados neste navegador e neste computador. Não é necessário exportar backup a cada visita. Use sempre o mesmo navegador e não limpe os dados do site. Recomendação: faça backup periódico em outro dispositivo para proteção contra defeito ou formatação do computador.</div><div class="notice" style="margin-top:12px"><b>Compartilhamento:</b> o seletor de Bruno/Sirlande identifica o responsável, mas não é login com senha. Os dados ficam neste navegador; para sincronização simultânea entre computadores é necessário banco de dados online com autenticação e permissões.</div><div class="footerhint">Modo compartilhado')};;
+settings=function(){return _sst27_settings().replace('<div class="footerhint">Modo compartilhado', '<div class="notice" style="margin-top:12px"><b>Sincronização na nuvem:</b> alterações são enviadas ao Supabase e podem ser carregadas em outros computadores. Os dados permanecem protegidos por uma cópia local neste navegador.</div><div class="notice" style="margin-top:12px"><b>Compartilhamento:</b> o seletor de Bruno/Sirlande identifica o responsável, mas não substitui login com senha. Os dados deste projeto estão atualmente compartilhados pela chave pública configurada.</div><div class="footerhint">Modo compartilhado')};;
 /* ===== fim das melhorias ===== */
 
 render();
 showUserPicker();
+cloudPull();
+clearInterval(cloudSyncTimer);
+cloudSyncTimer=setInterval(cloudPull,30000);
 </script><style id="sst-mobile-edition">
 .mobile-menu-toggle{display:none;border:0;background:#8e1830;color:#fff;border-radius:10px;width:42px;height:42px;font-size:22px;line-height:1;align-items:center;justify-content:center;flex:0 0 42px;box-shadow:0 3px 10px #75132622}.mobile-nav-overlay{display:none}
 @media(max-width:760px){.mobile-menu-toggle{display:inline-flex}.topbar{height:auto;min-height:60px;padding:8px 12px;gap:9px;justify-content:flex-start;z-index:8}.topbar .crumb{font-size:14px;flex:1;min-width:0}.topright{gap:6px;flex:0 0 auto}.topright #activeUserLabel{display:none}.topright #switchUser{font-size:10px;padding:7px 8px}.topright .avatar{width:30px;height:30px}.topright .save-indicator{padding:6px}.sidebar{position:fixed;inset:0 auto 0 0;width:min(290px,84vw)!important;height:100dvh;max-height:100dvh;overflow-y:auto;transform:translateX(-105%);transition:transform .24s ease;z-index:12;padding:16px 12px!important;box-shadow:12px 0 35px #0002}.sidebar.mobile-open{transform:translateX(0)}.sidebar .brand{padding:4px 4px 14px}.sidebar .brandlogo{display:block;width:100%;max-width:175px;height:75px}.sidebar .brandcaption,.sidebar .navlabel,.sidebar .nav button span:not(.ico),.sidebar .sidefoot{display:block}.sidebar .navlabel{font-size:9px;padding:9px 8px 5px}.sidebar .nav button{justify-content:flex-start;padding:12px 10px;gap:10px;font-size:13px;min-height:43px}.sidebar .nav .ico{width:19px;flex:0 0 19px;font-size:16px}.main{margin-left:0!important;min-width:0;width:100%}.content{padding:15px 12px!important;width:100%;overflow-x:hidden}.mobile-nav-overlay{display:block;position:fixed;inset:0;background:#16080bb0;opacity:0;visibility:hidden;transition:opacity .2s;z-index:11}.mobile-nav-overlay.visible{opacity:1;visibility:visible}.pagehead{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-bottom:15px}.pagehead h1{font-size:21px;line-height:1.2}.pagehead .actions{margin-top:2px;width:100%}.pagehead .actions .btn{flex:1;min-height:42px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px}.stat{padding:12px;min-width:0}.stat .num{font-size:22px;overflow-wrap:anywhere}.cols{grid-template-columns:minmax(0,1fr)!important}.grid{min-width:0}.panel{padding:13px;border-radius:11px;min-width:0}.panelhead{align-items:flex-start;gap:8px;flex-wrap:wrap}.toolbar{align-items:stretch;gap:8px}.toolbar>*{min-width:0;flex:1 1 100%}.search{min-width:0!important;width:100%}.field{margin-bottom:11px}.field label{font-size:13px}.field input,.field select,.field textarea,.toolbar input,.toolbar select{font-size:16px;min-height:44px;padding:11px 12px}.field textarea{min-height:100px}.formgrid{grid-template-columns:minmax(0,1fr)!important;gap:0}.span2{grid-column:auto!important}.btn,button{touch-action:manipulation}.btn{min-height:40px}.actions{gap:7px}.actions .btn{flex:1 1 auto}.tablewrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.table{min-width:680px}.modalback{padding:0;align-items:flex-end}.modal{width:100%;max-width:none;max-height:94dvh;border-radius:17px 17px 0 0;overflow:auto;padding-bottom:env(safe-area-inset-bottom)}.modalhead{position:sticky;top:0;background:#fff;z-index:2;padding:14px 15px}.modalbody{padding:14px 15px}.modalfoot{position:sticky;bottom:0;background:#fff;z-index:2;padding:12px 15px;display:flex;gap:8px}.modalfoot button{flex:1;min-height:44px}.photo-grid{gap:8px}.photo{width:calc(33.333% - 6px);height:95px;object-fit:cover}.checklist-items{gap:9px}.ck-row{padding:11px;gap:8px}.ck-row label{font-size:13px;line-height:1.35}.ck-row select{width:100%;max-width:none;min-height:42px;font-size:16px}.calendar-grid{grid-template-columns:minmax(0,1fr)!important}.item{align-items:flex-start;flex-wrap:wrap}.toast{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));text-align:center}}

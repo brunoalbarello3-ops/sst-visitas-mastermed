@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sst-visitas-proplus-';
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 const APP_BASE = self.registration.scope;
 const APP_SHELL = [
   APP_BASE,
