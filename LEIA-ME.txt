@@ -2,6 +2,7 @@ SST VISITAS PRO+ — PACOTE PARA INSTALAÇÃO NO CELULAR
 
 CONTEÚDO
 - index.html: aplicativo atualizado
+- SST_VISITAS_PRO_PLUS_CORRIGIDO.html: redirecionamento para o endereço antigo do aplicativo
 - manifest.webmanifest: identificação e configuração de instalação
 - sw.js: cache do aplicativo para abertura offline após o primeiro acesso
 - icons/: ícones do aplicativo
