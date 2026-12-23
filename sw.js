@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sst-visitas-proplus-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_BASE = self.registration.scope;
 const APP_SHELL = [
   APP_BASE,
@@ -19,6 +19,22 @@ self.addEventListener('fetch', event => {
   if(event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if(url.origin !== self.location.origin) return;
+  if(event.request.mode === 'navigate'){
+    event.respondWith(
+      fetch(event.request).then(response=>{
+        if(response && response.ok){
+          const copy=response.clone();
+          caches.open(CACHE_NAME).then(cache=>cache.put(event.request,copy)).catch(()=>{});
+        }
+        return response;
+      }).catch(()=>{
+        return caches.match(event.request).then(cached=>{
+          return cached||caches.match(new URL('index.html',APP_BASE).href);
+        });
+      })
+    );
+    return;
+  }
   event.respondWith(caches.open(CACHE_NAME).then(cache => cache.match(event.request).then(cached => cached || fetch(event.request).then(response=>{
     if(response && response.ok) cache.put(event.request,response.clone()).catch(error=>console.warn('Falha ao atualizar o cache do SST VISITAS:',error));
     return response;
